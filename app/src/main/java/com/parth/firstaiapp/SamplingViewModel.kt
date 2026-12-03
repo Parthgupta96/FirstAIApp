@@ -13,6 +13,8 @@ data class SamplingUiState(
     val temperature: Double = 1.0,
     val topK: Int = scores.size,
     val topP: Double = 1.0,
+    /** False until a slider first moves; the sentence shows a blank until then. */
+    val adjusted: Boolean = false,
     /** How often each word was picked. Null until the button is pressed. */
     val picks: Map<String, Int>? = null
 ) {
@@ -24,7 +26,7 @@ data class SamplingUiState(
 
     /** The words that survive Top-K and Top-P, with chances rescaled to add up to 1. */
     val kept: List<Pair<String, Double>> = shortlist(words, topK, topP)
-    val keptWords: Set<String> = kept.map { it.first }.toSet()
+    val keptWords: List<String> = kept.map { it.first }
 }
 
 class SamplingViewModel : ViewModel() {
@@ -33,13 +35,13 @@ class SamplingViewModel : ViewModel() {
 
     // Moving a slider clears the picks: they came from the old settings.
     fun setTemperature(value: Float) =
-        _uiState.update { it.copy(temperature = value.toHundredths(), picks = null) }
+        _uiState.update { it.copy(temperature = value.toHundredths(), adjusted = true, picks = null) }
 
     fun setTopK(value: Float) =
-        _uiState.update { it.copy(topK = value.roundToInt(), picks = null) }
+        _uiState.update { it.copy(topK = value.roundToInt(), adjusted = true, picks = null) }
 
     fun setTopP(value: Float) =
-        _uiState.update { it.copy(topP = value.toHundredths(), picks = null) }
+        _uiState.update { it.copy(topP = value.toHundredths(), adjusted = true, picks = null) }
 
     fun pickWords() = _uiState.update { state ->
         val counts = List(PICK_COUNT) { pick(state.kept) }.groupingBy { it }.eachCount()

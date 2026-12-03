@@ -16,7 +16,8 @@
     <string name="sampling_playground">Sampling playground</string>
     <string name="open_sampling">Sampling</string>
     <string name="back">Back</string>
-    <string name="sampling_sentence">The best thing about Android is that it\'s ___</string>
+    <string name="sampling_sentence">The best thing about Android is that it\'s</string>
+    <string name="sampling_blank">___</string>
     <string name="sentence_label">SENTENCE</string>
     <string name="settings_label">SETTINGS</string>
     <string name="words_label">WORDS</string>
@@ -27,6 +28,6 @@
     <string name="percent">%1$.1f%%</string>
     <string name="picked_times">picked %1$d×</string>
     <string name="removed">Removed</string>
-    <string name="sampling_note">Percentages are before the cut. Grey words are out; the remaining words share 100% when picking.</string>
+    <string name="sampling_note">Percentages are before the cut. Words left after Top-K and Top-P share 100% when picking. Grey words were cut or not picked.</string>
     <string name="pick_words">Pick %1$d words</string>
 </resources>

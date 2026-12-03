@@ -35,4 +35,18 @@ class SamplerTest {
         viewModel.setTemperature(0.5f)
         assertNull(viewModel.uiState.value.picks)
     }
+
+    @Test
+    fun `words are picked as often as their probability after all three settings`() {
+        val kept = SamplingUiState(temperature = 1.5, topK = 4, topP = 0.8).kept
+        val draws = 100_000
+        val counts = List(draws) { pick(kept) }.groupingBy { it }.eachCount()
+
+        assertEquals(1.0, kept.sumOf { it.second }, 1e-9)
+        assertEquals(kept.map { it.first }.toSet(), counts.keys)
+        kept.forEach { (word, p) ->
+            // Random, so allow 1 percentage point; chance error here is about 0.15.
+            assertEquals(p, counts.getValue(word) / draws.toDouble(), 0.01)
+        }
+    }
 }
