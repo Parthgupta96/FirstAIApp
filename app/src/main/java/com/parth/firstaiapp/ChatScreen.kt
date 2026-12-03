@@ -42,9 +42,18 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
 
 /** Stateful entry point: the only composable here that knows about the ViewModel. */
@@ -90,7 +99,7 @@ private fun ChatContent(
                 is ChatUiState.Success -> {
                     PromptCard(uiState.prompt, uiState.tokenCount)
                     LabelledCard(stringResource(R.string.reply_label)) {
-                        Text(uiState.response, style = MaterialTheme.typography.bodyMedium)
+                        MarkdownReply(uiState.response)
                     }
                 }
 
@@ -183,6 +192,49 @@ private fun LabelledCard(
             content()
         }
     }
+}
+
+/**
+ * Gemini replies in Markdown, where symbols mean formatting (`#` heading, `**` bold, `*` bullet).
+ * Text() prints those symbols as they are; Markdown() parses them and draws styled text instead.
+ */
+@Composable
+private fun MarkdownReply(reply: String) {
+    val type = MaterialTheme.typography
+    val body = type.bodyMedium
+    val smallHeading = body.copy(fontWeight = FontWeight.SemiBold)
+
+    Markdown(
+        content = reply,
+        colors = markdownColor(text = MaterialTheme.colorScheme.onSurface),
+        // The library's default headings use display sizes, which are too big inside a card.
+        typography = markdownTypography(
+            h1 = type.titleLarge,
+            h2 = type.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            h3 = smallHeading,
+            h4 = smallHeading,
+            h5 = smallHeading,
+            h6 = smallHeading,
+            text = body,
+            paragraph = body,
+            list = body,
+            ordered = body,
+            bullet = body,
+            quote = body.copy(fontStyle = FontStyle.Italic),
+            code = body.copy(fontFamily = FontFamily.Monospace),
+            inlineCode = body.copy(fontFamily = FontFamily.Monospace),
+            table = body,
+            textLink = TextLinkStyles(
+                SpanStyle(
+                    color = MaterialTheme.colorScheme.primary,
+                    textDecoration = TextDecoration.Underline
+                )
+            )
+        ),
+        modifier = Modifier.fillMaxWidth(),
+        // If parsing ever fails, show the raw reply: the library's default shows nothing.
+        error = { Text(reply, style = body) }
+    )
 }
 
 @Composable
@@ -281,7 +333,13 @@ private fun PreviewHost(uiState: ChatUiState, darkTheme: Boolean = false) {
 
 private val sampleSuccess = ChatUiState.Success(
     prompt = SAMPLE_PROMPT,
-    response = "A token is the basic unit of text that a large language model reads and generates.",
+    response = """
+        # Tokens
+        A **token** is the basic unit of text an LLM reads.
+
+        * Often a *word* or part of one
+        * Sometimes `punctuation`
+    """.trimIndent(),
     tokenCount = 9
 )
 
