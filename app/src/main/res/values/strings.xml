@@ -5,6 +5,9 @@
     <string name="error_message">Error: %1$s</string>
     <string name="ask_gemini_placeholder">Ask Gemini&#8230;</string>
     <string name="send">Send</string>
+    <string name="prompt_label">PROMPT</string>
+    <string name="reply_label">REPLY</string>
+    <string name="thinking">Thinking&#8230;</string>
     <string name="empty_response">Empty response</string>
     <string name="unknown_error">Unknown error occurred</string>
 </resources>

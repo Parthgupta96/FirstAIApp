@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "13140001624",
+    "project_id": "learn-ai-ac3e1",
+    "storage_bucket": "learn-ai-ac3e1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:13140001624:android:e62e67e44b06308d7b9b2d",
+        "android_client_info": {
+          "package_name": "com.parth.firstaiapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNC6ZjGSL_-DK-ZS3lujZWuZpW2PNP2Rk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

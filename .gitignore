@@ -17,6 +17,3 @@ local.properties
 # IDE and Kotlin compiler state
 /.idea
 /.kotlin
-
-# Contains a Firebase API key: each developer adds their own
-google-services.json
