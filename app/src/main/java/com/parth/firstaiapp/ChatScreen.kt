@@ -1,87 +1,323 @@
 package com.parth.firstaiapp
 
-import android.util.Log
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
 
+/** Stateful entry point: the only composable here that knows about the ViewModel. */
 @Composable
 fun ChatScreen(
     modifier: Modifier = Modifier,
     viewModel: ChatViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var prompt by remember { mutableStateOf("") }
+    ChatContent(uiState = uiState, onSend = viewModel::sendMessage, modifier = modifier)
+}
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        // Output area
-        Box(
+/** Draws whatever state it is given, so previews can show every state without calling Gemini. */
+@Composable
+private fun ChatContent(
+    uiState: ChatUiState,
+    onSend: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var input by remember { mutableStateOf("") }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
+                // weight(1f) takes all the height the input bar leaves, pinning the bar to the bottom.
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(bottom = 16.dp)
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopStart
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            when (val state = uiState) {
-                is ChatUiState.Initial -> {
-                    Text(text = stringResource(R.string.type_a_prompt))
-                }
+            when (uiState) {
+                is ChatUiState.Initial -> Text(
+                    text = stringResource(R.string.type_a_prompt),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 is ChatUiState.Loading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    PromptCard(uiState.prompt)
+                    LabelledCard(stringResource(R.string.reply_label)) { ThinkingIndicator() }
                 }
+
                 is ChatUiState.Success -> {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.token_count, state.tokenCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        Text(text = state.response)
+                    PromptCard(uiState.prompt, uiState.tokenCount)
+                    LabelledCard(stringResource(R.string.reply_label)) {
+                        Text(uiState.response, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+
                 is ChatUiState.Error -> {
-                    val errorMessage = state.message ?: state.messageResId?.let { stringResource(it) } ?: stringResource(R.string.unknown_error)
+                    val message = uiState.message
+                        ?: uiState.messageResId?.let { stringResource(it) }
+                        ?: stringResource(R.string.unknown_error)
+                    PromptCard(uiState.prompt)
+                    LabelledCard(stringResource(R.string.reply_label)) {
+                        Text(
+                            text = stringResource(R.string.error_message, message),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        InputBar(
+            value = input,
+            onValueChange = { input = it },
+            sendEnabled = input.isNotBlank() && uiState !is ChatUiState.Loading,
+            onSend = {
+                onSend(input)
+                input = "" // The prompt is now visible in its card, so the field can start fresh.
+            }
+        )
+    }
+}
+
+@Composable
+private fun PromptCard(prompt: String, tokenCount: Int? = null) {
+    LabelledCard(
+        label = stringResource(R.string.prompt_label),
+        // The count arrives together with the reply, so there is no badge before then.
+        badge = tokenCount?.let { stringResource(R.string.token_count, it) }
+    ) {
+        Text(prompt, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Bordered card with a label, an optional badge and a divider above its content. */
+@Composable
+private fun LabelledCard(
+    label: String,
+    badge: String? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        // Surface sets the default text colour for its content.
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Lets screen reader users jump between cards by heading.
+                    modifier = Modifier.semantics { heading() }
+                )
+                if (badge != null) {
                     Text(
-                        text = stringResource(R.string.error_message, errorMessage),
-                        color = MaterialTheme.colorScheme.error
+                        text = badge,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryFixed,
+                        modifier = Modifier
+                            .background(
+                                MaterialTheme.colorScheme.primaryFixed,
+                                RoundedCornerShape(2.dp)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }
-        }
-
-        // Input area
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.ask_gemini_placeholder)) },
-                singleLine = false,
-                maxLines = 3
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = { viewModel.sendMessage(prompt) },
-                enabled = prompt.isNotBlank() && uiState !is ChatUiState.Loading
-            ) {
-                Text(stringResource(R.string.send))
-            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            content()
         }
     }
 }
+
+@Composable
+private fun ThinkingIndicator() {
+    // Runs for as long as this composable is on screen, and stops when the state changes.
+    // Compose also stops it when the user turns animations off in system settings.
+    val transition = rememberInfiniteTransition(label = "thinking")
+    val pulse = transition.animateFloat(
+        initialValue = 0.7f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "pulse"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        // A live region is read aloud by TalkBack when it appears.
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+        }
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_sparkle),
+            contentDescription = null, // Decorative: the text beside it says the same thing.
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .size(24.dp)
+                // Reading pulse.value inside this lambda redraws each frame without recomposing.
+                .graphicsLayer {
+                    scaleX = pulse.value
+                    scaleY = pulse.value
+                }
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.thinking),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.graphicsLayer { alpha = pulse.value }
+        )
+    }
+}
+
+@Composable
+private fun InputBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    sendEnabled: Boolean,
+    onSend: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            placeholder = { Text(stringResource(R.string.ask_gemini_placeholder)) },
+            maxLines = 3,
+            shape = RoundedCornerShape(4.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            )
+        )
+        FilledIconButton(
+            onClick = onSend,
+            enabled = sendEnabled,
+            modifier = Modifier.size(56.dp), // Same height as a one-line text field.
+            shape = RoundedCornerShape(4.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_send),
+                contentDescription = stringResource(R.string.send)
+            )
+        }
+    }
+}
+
+// Previews render in Android Studio without running the app or calling Gemini.
+private const val SAMPLE_PROMPT = "Explain what a token is in an LLM."
+
+@Composable
+private fun PreviewHost(uiState: ChatUiState, darkTheme: Boolean = false) {
+    FirstAIAppTheme(darkTheme = darkTheme) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            ChatContent(uiState = uiState, onSend = {})
+        }
+    }
+}
+
+private val sampleSuccess = ChatUiState.Success(
+    prompt = SAMPLE_PROMPT,
+    response = "A token is the basic unit of text that a large language model reads and generates.",
+    tokenCount = 9
+)
+
+@Preview(heightDp = 500)
+@Composable
+private fun InitialPreview() = PreviewHost(ChatUiState.Initial)
+
+@Preview(heightDp = 500)
+@Composable
+private fun ThinkingPreview() = PreviewHost(ChatUiState.Loading(SAMPLE_PROMPT))
+
+@Preview(heightDp = 500)
+@Composable
+private fun SuccessPreview() = PreviewHost(sampleSuccess)
+
+@Preview(heightDp = 500)
+@Composable
+private fun ErrorPreview() =
+    PreviewHost(ChatUiState.Error(SAMPLE_PROMPT, messageResId = R.string.empty_response))
+
+@Preview(heightDp = 500)
+@Composable
+private fun InitialDarkPreview() = PreviewHost(ChatUiState.Initial, darkTheme = true)
+
+@Preview(heightDp = 500)
+@Composable
+private fun ThinkingDarkPreview() =
+    PreviewHost(ChatUiState.Loading(SAMPLE_PROMPT), darkTheme = true)
+
+@Preview(heightDp = 500)
+@Composable
+private fun SuccessDarkPreview() = PreviewHost(sampleSuccess, darkTheme = true)
+
+@Preview(heightDp = 500)
+@Composable
+private fun ErrorDarkPreview() = PreviewHost(
+    ChatUiState.Error(SAMPLE_PROMPT, messageResId = R.string.empty_response),
+    darkTheme = true
+)

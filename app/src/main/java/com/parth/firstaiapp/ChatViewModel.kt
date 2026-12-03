@@ -7,6 +7,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,9 +15,14 @@ import kotlinx.coroutines.launch
 
 sealed class ChatUiState {
     object Initial : ChatUiState()
-    object Loading : ChatUiState()
-    data class Success(val response: String, val tokenCount: Int) : ChatUiState()
-    data class Error(val message: String? = null, @param:StringRes val messageResId: Int? = null) : ChatUiState()
+    // Each state after Initial carries the prompt so the screen can keep showing it.
+    data class Loading(val prompt: String) : ChatUiState()
+    data class Success(val prompt: String, val response: String, val tokenCount: Int) : ChatUiState()
+    data class Error(
+        val prompt: String,
+        val message: String? = null,
+        @param:StringRes val messageResId: Int? = null
+    ) : ChatUiState()
 }
 
 class ChatViewModel : ViewModel() {
@@ -32,33 +38,36 @@ class ChatViewModel : ViewModel() {
     fun sendMessage(prompt: String) {
         if (prompt.isBlank()) return
 
-        _uiState.value = ChatUiState.Loading
+        _uiState.value = ChatUiState.Loading(prompt)
 
         viewModelScope.launch {
             try {
                 // Launch token counting and content generation concurrently
                 // This prevents waiting for countTokens to finish before starting generation
-                val countDeferred = async { model.countTokens(prompt) }
-                val responseDeferred = async { model.generateContent(prompt) }
-
-                val tokens = countDeferred.await().totalTokens
-                val response = responseDeferred.await()
+                // coroutineScope rethrows a failure from either call here, so the catch below
+                // can show it. Without it, the failure cancels launch itself and crashes the app.
+                val (tokens, response) = coroutineScope {
+                    val countDeferred = async { model.countTokens(prompt) }
+                    val responseDeferred = async { model.generateContent(prompt) }
+                    countDeferred.await().totalTokens to responseDeferred.await()
+                }
 
                 val responseText = response.text
                 if (responseText != null) {
                     _uiState.value = ChatUiState.Success(
+                        prompt = prompt,
                         response = responseText,
                         tokenCount = tokens
                     )
                 } else {
-                    _uiState.value = ChatUiState.Error(messageResId = R.string.empty_response)
+                    _uiState.value = ChatUiState.Error(prompt, messageResId = R.string.empty_response)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
                 if (e.localizedMessage != null) {
-                    _uiState.value = ChatUiState.Error(message = e.localizedMessage)
+                    _uiState.value = ChatUiState.Error(prompt, message = e.localizedMessage)
                 } else {
-                    _uiState.value = ChatUiState.Error(messageResId = R.string.unknown_error)
+                    _uiState.value = ChatUiState.Error(prompt, messageResId = R.string.unknown_error)
                 }
             }
         }
