@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,8 @@ private fun ChatContent(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var input by remember { mutableStateOf("") }
+    // Saveable, so a half-typed prompt survives a visit to the playground.
+    var input by rememberSaveable { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -224,7 +226,7 @@ private fun TypingCaret() {
 
 /** Bordered card with a label, an optional badge and a divider above its content. */
 @Composable
-private fun LabelledCard(
+internal fun LabelledCard(
     label: String,
     badge: String? = null,
     content: @Composable () -> Unit
@@ -253,24 +255,25 @@ private fun LabelledCard(
                     // Lets screen reader users jump between cards by heading.
                     modifier = Modifier.semantics { heading() }
                 )
-                if (badge != null) {
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryFixed,
-                        modifier = Modifier
-                            .background(
-                                MaterialTheme.colorScheme.primaryFixed,
-                                RoundedCornerShape(2.dp)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
+                if (badge != null) Badge(badge)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             content()
         }
     }
+}
+
+/** Small highlighted value, shared by the chat and sampling screens. */
+@Composable
+internal fun Badge(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onPrimaryFixed,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primaryFixed, RoundedCornerShape(2.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
 }
 
 /**
