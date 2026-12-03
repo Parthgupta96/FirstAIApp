@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">First AI App</string>
+    <string name="type_a_prompt">Type a prompt to get started!</string>
+    <string name="token_count">Token count: %1$d</string>
+    <string name="error_message">Error: %1$s</string>
+    <string name="ask_gemini_placeholder">Ask Gemini&#8230;</string>
+    <string name="send">Send</string>
+    <string name="empty_response">Empty response</string>
+    <string name="unknown_error">Unknown error occurred</string>
+</resources>
