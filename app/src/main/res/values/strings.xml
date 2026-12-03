@@ -13,4 +13,20 @@
     <string name="reply_stats">TTFT: %1$d ms · Total: %2$.1f s</string>
     <string name="empty_response">Empty response</string>
     <string name="unknown_error">Unknown error occurred</string>
+    <string name="sampling_playground">Sampling playground</string>
+    <string name="open_sampling">Sampling</string>
+    <string name="back">Back</string>
+    <string name="sampling_sentence">The best thing about Android is that it\'s ___</string>
+    <string name="sentence_label">SENTENCE</string>
+    <string name="settings_label">SETTINGS</string>
+    <string name="words_label">WORDS</string>
+    <string name="temperature">Temperature</string>
+    <string name="top_k">Top-K</string>
+    <string name="top_p">Top-P</string>
+    <string name="two_decimals">%1$.2f</string>
+    <string name="percent">%1$.1f%%</string>
+    <string name="picked_times">picked %1$d×</string>
+    <string name="removed">Removed</string>
+    <string name="sampling_note">Percentages are before the cut. Grey words are out; the remaining words share 100% when picking.</string>
+    <string name="pick_words">Pick %1$d words</string>
 </resources>
