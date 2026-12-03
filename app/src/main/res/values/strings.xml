@@ -8,6 +8,9 @@
     <string name="prompt_label">PROMPT</string>
     <string name="reply_label">REPLY</string>
     <string name="thinking">Thinking&#8230;</string>
+    <string name="stop">Stop</string>
+    <string name="stopped">Stopped</string>
+    <string name="reply_stats">TTFT: %1$d ms · Total: %2$.1f s</string>
     <string name="empty_response">Empty response</string>
     <string name="unknown_error">Unknown error occurred</string>
 </resources>

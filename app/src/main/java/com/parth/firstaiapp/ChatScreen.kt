@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,18 +24,22 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,7 +59,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.rememberMarkdownState
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
+import kotlinx.coroutines.delay
 
 /** Stateful entry point: the only composable here that knows about the ViewModel. */
 @Composable
@@ -63,7 +73,12 @@ fun ChatScreen(
     viewModel: ChatViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    ChatContent(uiState = uiState, onSend = viewModel::sendMessage, modifier = modifier)
+    ChatContent(
+        uiState = uiState,
+        onSend = viewModel::sendMessage,
+        onStop = viewModel::stop,
+        modifier = modifier
+    )
 }
 
 /** Draws whatever state it is given, so previews can show every state without calling Gemini. */
@@ -71,6 +86,7 @@ fun ChatScreen(
 private fun ChatContent(
     uiState: ChatUiState,
     onSend: (String) -> Unit,
+    onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var input by remember { mutableStateOf("") }
@@ -91,30 +107,9 @@ private fun ChatContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                is ChatUiState.Loading -> {
-                    PromptCard(uiState.prompt)
-                    LabelledCard(stringResource(R.string.reply_label)) { ThinkingIndicator() }
-                }
-
-                is ChatUiState.Success -> {
+                is ChatUiState.Exchange -> {
                     PromptCard(uiState.prompt, uiState.tokenCount)
-                    LabelledCard(stringResource(R.string.reply_label)) {
-                        MarkdownReply(uiState.response)
-                    }
-                }
-
-                is ChatUiState.Error -> {
-                    val message = uiState.message
-                        ?: uiState.messageResId?.let { stringResource(it) }
-                        ?: stringResource(R.string.unknown_error)
-                    PromptCard(uiState.prompt)
-                    LabelledCard(stringResource(R.string.reply_label)) {
-                        Text(
-                            text = stringResource(R.string.error_message, message),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
+                    LabelledCard(stringResource(R.string.reply_label)) { ReplyContent(uiState) }
                 }
             }
         }
@@ -123,7 +118,9 @@ private fun ChatContent(
         InputBar(
             value = input,
             onValueChange = { input = it },
-            sendEnabled = input.isNotBlank() && uiState !is ChatUiState.Loading,
+            sendEnabled = input.isNotBlank() && !uiState.isBusy,
+            showStop = uiState.isBusy,
+            onStop = onStop,
             onSend = {
                 onSend(input)
                 input = "" // The prompt is now visible in its card, so the field can start fresh.
@@ -136,11 +133,93 @@ private fun ChatContent(
 private fun PromptCard(prompt: String, tokenCount: Int? = null) {
     LabelledCard(
         label = stringResource(R.string.prompt_label),
-        // The count arrives together with the reply, so there is no badge before then.
+        // The count is a separate request, so there is no badge until it answers.
         badge = tokenCount?.let { stringResource(R.string.token_count, it) }
     ) {
         Text(prompt, style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+/** What goes inside the REPLY card for each state. */
+@Composable
+private fun ReplyContent(state: ChatUiState.Exchange) {
+    when (state) {
+        is ChatUiState.Loading -> ThinkingIndicator()
+
+        is ChatUiState.Cancelled -> Text(
+            text = stringResource(R.string.stopped),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        is ChatUiState.Reply -> {
+            val shown = rememberTypedText(state.response, streaming = state.total == null)
+            MarkdownReply(shown)
+            if (state.total == null || shown.length < state.response.length) TypingCaret()
+            if (state.total != null) {
+                val stats = stringResource(
+                    R.string.reply_stats,
+                    state.ttft.inWholeMilliseconds,
+                    state.total.toDouble(DurationUnit.SECONDS)
+                )
+                Text(
+                    text = if (state.stopped) "$stats · ${stringResource(R.string.stopped)}" else stats,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        is ChatUiState.Error -> {
+            if (state.partialResponse.isNotEmpty()) MarkdownReply(state.partialResponse)
+            val message = state.message
+                ?: state.messageResId?.let { stringResource(it) }
+                ?: stringResource(R.string.unknown_error)
+            Text(
+                text = stringResource(R.string.error_message, message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+/**
+ * Chunks arrive in bursts of many words. This reveals them a few characters at a time so the reply
+ * looks typed. It only affects drawing: the timings come from the ViewModel.
+ */
+@Composable
+private fun rememberTypedText(text: String, streaming: Boolean): String {
+    // An already finished reply (e.g. after rotating the phone) is shown in full straight away.
+    var shown by remember { mutableIntStateOf(if (streaming) 0 else text.length) }
+    LaunchedEffect(text) { // Restarts for each chunk, continuing from where it had got to.
+        // Scale 0 means the user turned animations off in system settings.
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) shown = text.length
+        while (shown < text.length) {
+            // The further behind it is, the bigger the step, so it never lags far.
+            val step = ((text.length - shown) / 10).coerceAtLeast(2)
+            shown = (shown + step).coerceAtMost(text.length)
+            delay(40)
+        }
+    }
+    return text.take(shown)
+}
+
+@Composable
+private fun TypingCaret() {
+    val transition = rememberInfiniteTransition(label = "caret")
+    val alpha = transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+        label = "blink"
+    )
+    Box(
+        Modifier
+            .size(width = 2.dp, height = 16.dp)
+            .graphicsLayer { this.alpha = alpha.value }
+            .background(MaterialTheme.colorScheme.primary)
+    )
 }
 
 /** Bordered card with a label, an optional badge and a divider above its content. */
@@ -205,7 +284,9 @@ private fun MarkdownReply(reply: String) {
     val smallHeading = body.copy(fontWeight = FontWeight.SemiBold)
 
     Markdown(
-        content = reply,
+        // retainState keeps the old text on screen while new text is parsed. Without it the reply
+        // would go blank on every update while streaming.
+        markdownState = rememberMarkdownState(reply, retainState = true),
         colors = markdownColor(text = MaterialTheme.colorScheme.onSurface),
         // The library's default headings use display sizes, which are too big inside a card.
         typography = markdownTypography(
@@ -283,6 +364,8 @@ private fun InputBar(
     value: String,
     onValueChange: (String) -> Unit,
     sendEnabled: Boolean,
+    showStop: Boolean,
+    onStop: () -> Unit,
     onSend: () -> Unit
 ) {
     Row(
@@ -305,6 +388,18 @@ private fun InputBar(
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
             )
         )
+        if (showStop) {
+            OutlinedIconButton(
+                onClick = onStop,
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_stop),
+                    contentDescription = stringResource(R.string.stop)
+                )
+            }
+        }
         FilledIconButton(
             onClick = onSend,
             enabled = sendEnabled,
@@ -326,12 +421,12 @@ private const val SAMPLE_PROMPT = "Explain what a token is in an LLM."
 private fun PreviewHost(uiState: ChatUiState, darkTheme: Boolean = false) {
     FirstAIAppTheme(darkTheme = darkTheme) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            ChatContent(uiState = uiState, onSend = {})
+            ChatContent(uiState = uiState, onSend = {}, onStop = {})
         }
     }
 }
 
-private val sampleSuccess = ChatUiState.Success(
+private val sampleSuccess = ChatUiState.Reply(
     prompt = SAMPLE_PROMPT,
     response = """
         # Tokens
@@ -340,7 +435,9 @@ private val sampleSuccess = ChatUiState.Success(
         * Often a *word* or part of one
         * Sometimes `punctuation`
     """.trimIndent(),
-    tokenCount = 9
+    tokenCount = 9,
+    ttft = 640.milliseconds,
+    total = 2.1.seconds
 )
 
 @Preview(heightDp = 500)
@@ -354,6 +451,10 @@ private fun ThinkingPreview() = PreviewHost(ChatUiState.Loading(SAMPLE_PROMPT))
 @Preview(heightDp = 500)
 @Composable
 private fun SuccessPreview() = PreviewHost(sampleSuccess)
+
+@Preview(heightDp = 500)
+@Composable
+private fun StreamingPreview() = PreviewHost(sampleSuccess.copy(total = null))
 
 @Preview(heightDp = 500)
 @Composable
