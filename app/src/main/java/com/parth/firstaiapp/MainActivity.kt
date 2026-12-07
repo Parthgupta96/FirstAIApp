@@ -49,32 +49,34 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** The app's screens. rememberSaveable can store an enum, so the open screen survives rotation. */
+private enum class Screen(val titleRes: Int) {
+    CHAT(R.string.app_name),
+    SAMPLING(R.string.sampling_playground),
+    ROAST(R.string.roast_my_code)
+}
+
 // TopAppBar is still marked experimental in Material 3, so using it needs this opt-in.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppContent() {
-    // ponytail: a boolean is enough for two screens; use Navigation 3 when there are more.
-    var showSampling by rememberSaveable { mutableStateOf(false) }
-    // Remembers each screen's rememberSaveable values while the other one is showing.
+    // ponytail: an enum is enough for three screens with no arguments; use Navigation 3 when
+    // screens need a back stack or arguments.
+    var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    // Remembers each screen's rememberSaveable values while another one is showing.
     val stateHolder = rememberSaveableStateHolder()
 
-    // Only intercepts Back on the playground; on the chat screen Back leaves the app as usual.
-    BackHandler(enabled = showSampling) { showSampling = false }
+    // Only intercepts Back away from chat; on the chat screen Back leaves the app as usual.
+    BackHandler(enabled = screen != Screen.CHAT) { screen = Screen.CHAT }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (showSampling) R.string.sampling_playground else R.string.app_name
-                        )
-                    )
-                },
+                title = { Text(stringResource(screen.titleRes)) },
                 navigationIcon = {
-                    if (showSampling) {
-                        IconButton(onClick = { showSampling = false }) {
+                    if (screen != Screen.CHAT) {
+                        IconButton(onClick = { screen = Screen.CHAT }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_back),
                                 contentDescription = stringResource(R.string.back)
@@ -83,9 +85,12 @@ private fun AppContent() {
                     }
                 },
                 actions = {
-                    if (!showSampling) {
-                        TextButton(onClick = { showSampling = true }) {
+                    if (screen == Screen.CHAT) {
+                        TextButton(onClick = { screen = Screen.SAMPLING }) {
                             Text(stringResource(R.string.open_sampling))
+                        }
+                        TextButton(onClick = { screen = Screen.ROAST }) {
+                            Text(stringResource(R.string.open_roast))
                         }
                     }
                 }
@@ -96,8 +101,12 @@ private fun AppContent() {
             .padding(innerPadding)
             .consumeWindowInsets(innerPadding)
             .imePadding()
-        stateHolder.SaveableStateProvider(if (showSampling) "sampling" else "chat") {
-            if (showSampling) SamplingScreen(screenModifier) else ChatScreen(screenModifier)
+        stateHolder.SaveableStateProvider(screen.name) {
+            when (screen) {
+                Screen.CHAT -> ChatScreen(screenModifier)
+                Screen.SAMPLING -> SamplingScreen(screenModifier)
+                Screen.ROAST -> RoastScreen(screenModifier)
+            }
         }
     }
 }
