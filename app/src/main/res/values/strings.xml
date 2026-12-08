@@ -30,4 +30,15 @@
     <string name="removed">Removed</string>
     <string name="sampling_note">Percentages are before the cut. Words left after Top-K and Top-P share 100% when picking. Grey words were cut or not picked.</string>
     <string name="pick_words">Pick %1$d words</string>
+    <string name="roast_my_code">Roast my code</string>
+    <string name="open_roast">Roast</string>
+    <string name="paste_code_placeholder">Paste your Kotlin code&#8230;</string>
+    <string name="roast_me">Roast me</string>
+    <string name="style_plain">Plain</string>
+    <string name="style_persona">Persona</string>
+    <string name="style_examples">Persona + examples</string>
+    <string name="share">Share</string>
+    <string name="out_of_ten">/10</string>
+    <string name="score_description">Score: %1$d out of 10</string>
+    <string name="roast_footer">Roasted by my own AI app · #31DaysOfAndroidAI</string>
 </resources>
