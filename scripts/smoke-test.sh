@@ -1,8 +1,9 @@
 #!/bin/bash
 # Smoke test for the app on a running emulator: builds, installs, then walks each AI screen through
-# the offline error, Retry and a real reply. It taps by on-screen text and waits for text to appear
-# (never fixed sleeps), so it is fast and runs the same way every time. AI replies vary, so it only
-# checks things that don't: the offline message, Retry, and that a reply arrived.
+# the offline error, Retry and a real reply. It finds elements by their Compose testTag and waits
+# for them to appear (never fixed sleeps), so it is fast and runs the same way every time.
+# AI replies vary, so it only checks things that don't: the offline message, Retry, and that a
+# reply arrived.
 #
 # Usage:
 #   scripts/smoke-test.sh                 build, install and run every test
@@ -25,14 +26,17 @@ FAILED=0
 mkdir -p "$OUT"
 
 # ---- Screen helpers --------------------------------------------------------------------------
+# Elements are found by their Compose testTag (see TestTags.kt), which UI Automator reports as the
+# resource-id because MainActivity sets testTagsAsResourceId. Tags don't change when the wording or
+# language does, so only the offline message is checked as text: that wording is what's tested.
 
-# The screen as one node per line. Compose texts show up as text="…" or content-desc="…".
+# The screen as one node per line.
 screen() { "$ADB" exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n'; }
 
-# Nodes whose text or content-desc is exactly $1.
-node() { screen | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\""; }
+# The node whose testTag is $1.
+node() { screen | grep -F "resource-id=\"$1\""; }
 
-# Waits up to $2 seconds (default 10) for text $1. Returns 1 if it never shows up.
+# Waits up to $2 seconds (default 10) for the element tagged $1. Returns 1 if it never shows up.
 wait_for() {
   local end=$((SECONDS + ${2:-10}))
   while [ $SECONDS -lt $end ]; do
@@ -42,7 +46,7 @@ wait_for() {
   return 1
 }
 
-# Waits up to $2 seconds for text $1 to disappear.
+# Waits up to $2 seconds for the element tagged $1 to disappear.
 wait_gone() {
   local end=$((SECONDS + ${2:-10}))
   while [ $SECONDS -lt $end ]; do
@@ -52,7 +56,15 @@ wait_gone() {
   return 1
 }
 
-# Taps the centre of the first node with text $1, waiting up to 10 seconds for it.
+# Waits up to $2 seconds for the error card, then checks that its message is the offline one.
+wait_offline() {
+  wait_for error_message "${1:-3}" || return 1
+  node error_message | grep -qF "text=\"$OFFLINE\"" && return 0
+  echo "    the error card says: $(node error_message | grep -o 'text="[^"]*"')"
+  return 1
+}
+
+# Taps the centre of the element tagged $1, waiting up to 10 seconds for it.
 tap() {
   wait_for "$1" || { echo "    can't find \"$1\" to tap"; return 1; }
   local b
@@ -61,7 +73,7 @@ tap() {
   "$ADB" shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
 
-# Taps the field showing $1, types $2, then hides the keyboard.
+# Taps the field tagged $1, types $2, then hides the keyboard.
 type_into() {
   tap "$1" || return 1
   "$ADB" shell input text "$(echo "$2" | sed 's/ /%s/g')"
@@ -88,7 +100,7 @@ net() { # net on | net off
 launch() {
   "$ADB" shell am force-stop $APP
   "$ADB" shell am start -W -n $APP/.MainActivity >/dev/null
-  wait_for "First AI App" 15
+  wait_for chat_input 15
 }
 
 check() { # check "what" command...
@@ -99,7 +111,7 @@ check() { # check "what" command...
     echo "  ✗ $what"; FAILED=$((FAILED + 1))
     local name; name=$(echo "$what" | tr -c 'a-zA-Z0-9' '_')
     "$ADB" exec-out screencap -p > "$OUT/$name.png"
-    screen | grep -o '\(text\|content-desc\)="[^"]\+"' > "$OUT/$name.txt"
+    screen | grep -o '\(resource-id\|text\|content-desc\)="[^"]\+"' > "$OUT/$name.txt"
     echo "    saved build/smoke/$name.png"
   fi
 }
@@ -111,61 +123,51 @@ test_chat() {
   echo "chat"
   launch
   net off
-  type_into "Ask Gemini…" "Say hello in three words"
-  tap "Send"
-  check "offline message shows at once" wait_for "$OFFLINE" 3
+  type_into chat_input "Say hello in three words"
+  tap chat_send
+  check "offline message shows at once" wait_offline
   net on
-  tap "Retry"
-  check "Retry gets a streamed reply" wait_for_prefix "TTFT:" 45
+  tap error_retry
+  check "Retry gets a streamed reply" wait_for chat_reply_done 45
 }
 
 test_roast() {
   echo "roast"
   launch
-  tap "Roast"
+  tap nav_roast
   net off
-  type_into "Paste your Kotlin code…" "val name = user!!.profile!!.name"
-  tap "Roast me"
-  check "offline message shows at once" wait_for "$OFFLINE" 3
+  type_into roast_input "val name = user!!.profile!!.name"
+  tap roast_button
+  check "offline message shows at once" wait_offline
   net on
-  tap "Retry"
-  check "Retry gets a reply" wait_gone "$OFFLINE" 5
-  check "reply finishes" wait_for "Share" 60
+  tap error_retry
+  check "Retry clears the error" wait_gone error_card 5
+  check "reply finishes" wait_for roast_share 60
 }
 
 test_interview() {
   echo "interview"
   launch
-  tap "Interview"
+  tap nav_interview
   net off
-  tap "Start interview"
-  check "offline message shows at once" wait_for "$OFFLINE" 3
+  tap interview_start
+  check "offline message shows at once" wait_offline
   net on
-  tap "Retry"
-  check "Retry gets the first question" wait_for_prefix "Interviewer: " 45
+  tap error_retry
+  check "Retry gets the first question" wait_for interviewer_message 45
 }
 
 test_quiz() {
   echo "quiz"
   launch
-  tap "Quiz"
-  tap "Space"
+  tap nav_quiz
+  tap quiz_topic_SPACE
   net off
-  tap "Start the game"
-  check "offline message shows at once" wait_for "$OFFLINE" 3
+  tap quiz_start
+  check "offline message shows at once" wait_offline
   net on
-  tap "Retry"
-  check "Retry loads checked questions" wait_for "Question 1 for ₹1,000" 90
-}
-
-# Like wait_for, but matches text that starts with $1 (for texts with numbers or AI words in them).
-wait_for_prefix() {
-  local end=$((SECONDS + ${2:-10}))
-  while [ $SECONDS -lt $end ]; do
-    screen | grep -qF -e "text=\"$1" -e "content-desc=\"$1" && return 0
-    sleep 0.5
-  done
-  return 1
+  tap error_retry
+  check "Retry loads checked questions" wait_for quiz_question 90
 }
 
 # ---- Run ---------------------------------------------------------------------------------------

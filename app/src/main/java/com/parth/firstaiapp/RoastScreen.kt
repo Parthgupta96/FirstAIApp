@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -91,7 +92,7 @@ private fun RoastContent(
         OutlinedTextField(
             value = code,
             onValueChange = { code = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.ROAST_INPUT),
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             placeholder = { Text(stringResource(R.string.paste_code_placeholder)) },
             minLines = 6,
@@ -111,7 +112,8 @@ private fun RoastContent(
             enabled = code.isNotBlank() && !uiState.isBusy,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(56.dp)
+                .testTag(TestTags.ROAST_BUTTON),
             shape = RoundedCornerShape(4.dp)
         ) {
             Text(stringResource(R.string.roast_me), fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -196,7 +198,7 @@ private fun ShareableRoastCard(code: String, roast: Roast) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.ROAST_SHARE),
             shape = RoundedCornerShape(4.dp)
         ) {
             Text(stringResource(R.string.share))

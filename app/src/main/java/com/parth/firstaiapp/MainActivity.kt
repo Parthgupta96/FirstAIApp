@@ -23,8 +23,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.parth.firstaiapp.interview.InterviewScreen
 import com.parth.firstaiapp.quiz.QuizScreen
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
@@ -64,7 +67,8 @@ private fun AppContent() {
     BackHandler(enabled = screen != Screen.CHAT) { screen = Screen.CHAT }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        // Lets UI Automator (and scripts/smoke-test.sh) see each testTag as a resource-id.
+        modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(screen.titleRes)) },
@@ -83,13 +87,16 @@ private fun AppContent() {
                         TextButton(onClick = { screen = Screen.SAMPLING }) {
                             Text(stringResource(R.string.open_sampling))
                         }
-                        TextButton(onClick = { screen = Screen.ROAST }) {
+                        TextButton(onClick = { screen = Screen.ROAST }, modifier = Modifier.testTag(TestTags.NAV_ROAST)) {
                             Text(stringResource(R.string.open_roast))
                         }
-                        TextButton(onClick = { screen = Screen.INTERVIEW }) {
+                        TextButton(
+                            onClick = { screen = Screen.INTERVIEW },
+                            modifier = Modifier.testTag(TestTags.NAV_INTERVIEW)
+                        ) {
                             Text(stringResource(R.string.open_interview))
                         }
-                        TextButton(onClick = { screen = Screen.QUIZ }) {
+                        TextButton(onClick = { screen = Screen.QUIZ }, modifier = Modifier.testTag(TestTags.NAV_QUIZ)) {
                             Text(stringResource(R.string.open_quiz))
                         }
                     }

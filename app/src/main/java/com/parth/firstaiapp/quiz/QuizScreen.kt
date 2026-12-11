@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.parth.firstaiapp.ErrorCard
 import com.parth.firstaiapp.R
+import com.parth.firstaiapp.TestTags
 
 private val ScreenPadding = 16.dp
 private val Gap = 16.dp
@@ -175,7 +177,8 @@ private fun TopicScreen(
                         selected = topic == uiState.selectedTopic,
                         onClick = { onTopic(topic) },
                         enabled = !uiState.loading,
-                        label = { Text(stringResource(topic.labelRes), style = MaterialTheme.typography.bodyLarge) }
+                        label = { Text(stringResource(topic.labelRes), style = MaterialTheme.typography.bodyLarge) },
+                        modifier = Modifier.testTag(TestTags.quizTopic(topic.name))
                     )
                 }
             }
@@ -195,7 +198,7 @@ private fun TopicScreen(
         GoldButton(
             onClick = { onStart(topic) },
             enabled = uiState.canStart && !uiState.loading,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.QUIZ_START)
         ) {
             if (uiState.loading) {
                 CircularProgressIndicator(
@@ -245,7 +248,11 @@ private fun QuestionScreen(
         )
         PrizeLadder(current = uiState.index, total = prizes.size)
 
-        Surface(shape = CardShape, color = colors.card, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = CardShape,
+            color = colors.card,
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.QUIZ_QUESTION)
+        ) {
             Text(
                 text = question.question,
                 style = MaterialTheme.typography.headlineSmall,

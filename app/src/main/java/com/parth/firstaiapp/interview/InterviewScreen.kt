@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -79,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.parth.firstaiapp.ErrorCard
 import com.parth.firstaiapp.R
+import com.parth.firstaiapp.TestTags
 import com.parth.firstaiapp.shareImage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -184,7 +187,7 @@ private fun SetupScreen(
         }
         Button(
             onClick = onStart,
-            modifier = Modifier.fillMaxWidth().height(ButtonHeight),
+            modifier = Modifier.fillMaxWidth().height(ButtonHeight).testTag(TestTags.INTERVIEW_START),
             shape = CardShape
         ) {
             Text(stringResource(R.string.start_interview), style = MaterialTheme.typography.titleMedium)
@@ -377,7 +380,11 @@ private fun MessageBubble(message: ChatMessage) {
             // Short of full width, so the left/right sides stay obvious. TalkBack reads who said it.
             modifier = Modifier
                 .widthIn(max = 320.dp)
-                .clearAndSetSemantics { contentDescription = description }
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    // Set inside clearAndSetSemantics, which would otherwise clear it.
+                    if (message.fromInterviewer) testTag = TestTags.INTERVIEWER_MESSAGE
+                }
         ) {
             Text(
                 text = message.text,

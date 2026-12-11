@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -169,7 +170,8 @@ private fun ReplyContent(state: ChatUiState.Exchange, onRetry: () -> Unit) {
                 Text(
                     text = if (state.stopped) "$stats · ${stringResource(R.string.stopped)}" else stats,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TestTags.CHAT_REPLY_DONE)
                 )
             }
         }
@@ -376,7 +378,7 @@ private fun InputBar(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag(TestTags.CHAT_INPUT),
             placeholder = { Text(stringResource(R.string.ask_gemini_placeholder)) },
             maxLines = 3,
             shape = RoundedCornerShape(4.dp),
@@ -401,7 +403,7 @@ private fun InputBar(
         FilledIconButton(
             onClick = onSend,
             enabled = sendEnabled,
-            modifier = Modifier.size(56.dp), // Same height as a one-line text field.
+            modifier = Modifier.size(56.dp).testTag(TestTags.CHAT_SEND), // Same height as a one-line text field.
             shape = RoundedCornerShape(4.dp)
         ) {
             Icon(

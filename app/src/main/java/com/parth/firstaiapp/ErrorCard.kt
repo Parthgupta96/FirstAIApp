@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -30,14 +31,24 @@ fun ErrorCard(message: String, onRetry: () -> Unit, modifier: Modifier = Modifie
             contentColor = MaterialTheme.colorScheme.onErrorContainer
         ),
         // liveRegion makes TalkBack read the message as soon as the card appears.
-        modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(TestTags.ERROR_CARD)
+            .semantics { liveRegion = LiveRegionMode.Polite }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
         ) {
-            Text(message, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).testTag(TestTags.ERROR_MESSAGE)
+            )
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TestTags.ERROR_RETRY)
+            ) {
                 Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
