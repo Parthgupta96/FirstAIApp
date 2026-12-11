@@ -1,10 +1,14 @@
 package com.parth.firstaiapp.interview
 
+import android.app.Application
 import androidx.annotation.StringRes
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.ai.type.GenerateContentResponse
 import com.parth.firstaiapp.R
+import com.parth.firstaiapp.isOnline
+import com.parth.firstaiapp.offlineMessage
+import com.parth.firstaiapp.toAiError
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,16 +67,15 @@ data class InterviewUiState(
     val usage: Usage = Usage(input = 0, output = 0),
     /** True while a request is running: shows the dots and disables Send. */
     val waiting: Boolean = false,
+    /** The Error(message) state: when set, the screen shows it in a card with Retry. */
     val error: String? = null,
-    /** Shown when [error] is null. */
-    @param:StringRes val errorRes: Int? = null,
     val fullMemory: FinalResult? = null,
     val lastThreeTurns: FinalResult? = null
 ) {
     /** 1-based question being answered now. */
     val question: Int get() = (answered + 1).coerceAtMost(TOTAL_QUESTIONS)
     val totalTokens: Int get() = usage.input + usage.output
-    val failed: Boolean get() = error != null || errorRes != null
+    val failed: Boolean get() = error != null
 }
 
 /** Thrown when a reply comes back with no text, so it is handled like any other failure. */
@@ -82,7 +85,8 @@ private class EmptyReplyException : Exception()
  * Runs one interview. A ViewModel survives screen rotation, so the conversation (and the
  * [Interview] holding its history) is kept when the phone turns.
  */
-class InterviewViewModel : ViewModel() {
+/** An AndroidViewModel gets the Application, which it needs to check the network and read strings. */
+class InterviewViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(InterviewUiState())
     val uiState: StateFlow<InterviewUiState> = _uiState.asStateFlow()
 
@@ -182,8 +186,14 @@ class InterviewViewModel : ViewModel() {
      */
     private fun request(retry: () -> Unit, block: suspend (Interview) -> Unit) {
         val interview = interview ?: return
+        // Offline: show the message at once, without calling the model. Retry tries again.
+        if (!getApplication<Application>().isOnline()) {
+            retryLast = retry
+            _uiState.update { it.copy(error = offlineMessage) }
+            return
+        }
         retryLast = null
-        _uiState.update { it.copy(waiting = true, error = null, errorRes = null) }
+        _uiState.update { it.copy(waiting = true, error = null) }
         viewModelScope.launch {
             try {
                 block(interview)
@@ -195,8 +205,11 @@ class InterviewViewModel : ViewModel() {
                 _uiState.update {
                     it.copy(
                         waiting = false,
-                        error = if (e is EmptyReplyException) null else e.localizedMessage,
-                        errorRes = if (e is EmptyReplyException) R.string.empty_response else R.string.unknown_error
+                        error = if (e is EmptyReplyException) {
+                            getApplication<Application>().getString(R.string.empty_response)
+                        } else {
+                            e.toAiError().message
+                        }
                     )
                 }
             }

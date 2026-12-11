@@ -44,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -78,6 +77,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.parth.firstaiapp.ErrorCard
 import com.parth.firstaiapp.R
 import com.parth.firstaiapp.shareImage
 import kotlin.math.roundToInt
@@ -281,25 +281,14 @@ private fun InterviewChat(
     }
 }
 
-/** The error as text, plus a Retry button that repeats the request that failed. */
+/** The error in a card, with a Retry button that repeats the request that failed. */
 @Composable
 private fun ErrorRow(uiState: InterviewUiState, onRetry: () -> Unit) {
-    val message = uiState.error ?: uiState.errorRes?.let { stringResource(it) }.orEmpty()
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Gap)
-    ) {
-        Text(
-            text = stringResource(R.string.error_message, message),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
-        )
-        TextButton(onClick = onRetry, modifier = Modifier.height(48.dp)) {
-            Text(stringResource(R.string.retry), style = MaterialTheme.typography.titleMedium)
-        }
-    }
+    ErrorCard(
+        message = uiState.error.orEmpty(),
+        onRetry = onRetry,
+        modifier = Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)
+    )
 }
 
 /** One segment per question; segments up to the current question are filled. */
@@ -737,7 +726,7 @@ private fun InterviewPreview() = PreviewHost(previewInterview, darkTheme = false
 @Preview(name = "Interview dark, error", heightDp = 800)
 @Composable
 private fun InterviewDarkPreview() =
-    PreviewHost(previewInterview.copy(errorRes = R.string.unknown_error), darkTheme = true)
+    PreviewHost(previewInterview.copy(error = "No internet. Connect and tap Retry."), darkTheme = true)
 
 @Preview(name = "Scorecard", heightDp = 1500)
 @Composable

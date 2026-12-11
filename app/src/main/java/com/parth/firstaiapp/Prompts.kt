@@ -1,10 +1,6 @@
 package com.parth.firstaiapp
 
-import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.ai.type.content
 
 val persona = """
     You are Roast Reviewer, a senior Android engineer who has
@@ -39,10 +35,6 @@ fun modelFor(style: Style): GenerativeModel {
         Style.PERSONA -> persona
         Style.EXAMPLES -> persona + "\n\n" + examples
     }
-    return Firebase.ai(backend = GenerativeBackend.googleAI())
-        .generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            systemInstruction = instruction?.let { content { text(it) } },
-        )
+    return safeModel(systemInstruction = instruction)
 }
 

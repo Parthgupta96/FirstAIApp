@@ -1,9 +1,13 @@
 package com.parth.firstaiapp.quiz
 
 import androidx.annotation.StringRes
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.parth.firstaiapp.R
+import com.parth.firstaiapp.isOnline
+import com.parth.firstaiapp.offlineMessage
+import com.parth.firstaiapp.toAiError
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,8 +50,6 @@ data class QuizUiState(
     val loading: Boolean = false,
     /** Why the questions couldn't be loaded; shown with a Retry button. */
     val error: String? = null,
-    /** Shown when [error] is null. */
-    @param:StringRes val errorRes: Int? = null,
     val questions: List<Question> = emptyList(),
     /** 0-based index of the question on screen. */
     val index: Int = 0,
@@ -61,8 +63,6 @@ data class QuizUiState(
     val hintLoading: Boolean = false,
     /** What "Ask the AI" said about the current question. */
     val aiHint: String? = null,
-    /** True if "Ask the AI" failed; the lifeline is not used up, so the player can try again. */
-    val hintFailed: Boolean = false,
     /** True once "Report a wrong answer" was tapped for the current question. */
     val reported: Boolean = false
 ) {
@@ -71,7 +71,7 @@ data class QuizUiState(
     val canStart: Boolean get() = selectedTopic != null || customTopic.isNotBlank()
     val answeredRight: Boolean get() = picked != null && picked == question?.answer
     val isLastQuestion: Boolean get() = index == questions.lastIndex
-    val failed: Boolean get() = error != null || errorRes != null
+    val failed: Boolean get() = error != null
 
     /** The prize of the last question answered right. */
     val won: String
@@ -86,13 +86,19 @@ data class QuizUiState(
 }
 
 /** Runs one game at a time. A ViewModel survives rotation, so the game does too. */
-class QuizViewModel : ViewModel() {
+/** An AndroidViewModel gets the Application, which it needs to check the network and read strings. */
+class QuizViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(QuizUiState())
     val uiState: StateFlow<QuizUiState> = _uiState.asStateFlow()
 
     /** Reported questions. Kept in memory only, so they are lost when the app is closed. */
     private val _reports = mutableListOf<Report>()
     val reports: List<Report> get() = _reports
+
+    /** Repeats the request that failed last. */
+    private var retryLast: (() -> Unit)? = null
+
+    private fun text(@StringRes id: Int) = getApplication<Application>().getString(id)
 
     fun selectTopic(topic: QuizTopic) = _uiState.update { it.copy(selectedTopic = topic, customTopic = "") }
 
@@ -102,14 +108,20 @@ class QuizViewModel : ViewModel() {
     /** Asks the AI for 10 checked questions on [topic]. */
     fun start(topic: String) {
         if (topic.isBlank() || _uiState.value.loading) return
-        _uiState.update { it.copy(topic = topic.trim(), loading = true, error = null, errorRes = null) }
+        retryLast = { start(topic) }
+        // Offline: show the message at once, without calling the model.
+        if (!getApplication<Application>().isOnline()) {
+            _uiState.update { it.copy(topic = topic.trim(), error = offlineMessage) }
+            return
+        }
+        _uiState.update { it.copy(topic = topic.trim(), loading = true, error = null) }
         viewModelScope.launch {
             try {
                 // newGame asks up to twice and returns null if fewer than 10 questions pass isValid().
                 val questions = newGame(topic.trim())
                 _uiState.update {
                     if (questions == null) {
-                        it.copy(loading = false, errorRes = R.string.quiz_failed_checks)
+                        it.copy(loading = false, error = text(R.string.quiz_failed_checks))
                     } else {
                         // A fresh game: lifelines and progress start over; the topic choice is kept.
                         QuizUiState(
@@ -124,12 +136,17 @@ class QuizViewModel : ViewModel() {
             } catch (e: Exception) {
                 ensureActive() // If the ViewModel is being cleared, stop quietly.
                 e.printStackTrace()
-                _uiState.update { it.copy(loading = false, error = e.localizedMessage ?: e.toString()) }
+                _uiState.update { it.copy(loading = false, error = e.toAiError().message) }
             }
         }
     }
 
-    fun retry() = start(_uiState.value.topic)
+    /** Repeats the request that failed: the game for that topic, or the hint. */
+    fun retry() {
+        val state = _uiState.value
+        if (state.loading || state.hintLoading) return
+        retryLast?.invoke()
+    }
 
     /** Locks in an answer. The screen then shows right or wrong, and a button to go on. */
     fun answer(option: Int) {
@@ -151,21 +168,31 @@ class QuizViewModel : ViewModel() {
         val state = _uiState.value
         val question = state.question ?: return
         if (state.askAiUsed || state.hintLoading || state.picked != null) return
+        retryLast = ::askAi
+        if (!getApplication<Application>().isOnline()) {
+            _uiState.update { it.copy(error = offlineMessage) }
+            return
+        }
         val index = state.index
-        _uiState.update { it.copy(hintLoading = true, hintFailed = false) }
+        _uiState.update { it.copy(hintLoading = true, error = null) }
         viewModelScope.launch {
-            val hint = try {
-                askForHint(question)
+            // Result holds either the hint or the exception, so both are handled in one place below.
+            val result = try {
+                Result.success(askForHint(question))
             } catch (e: Exception) {
                 ensureActive()
                 e.printStackTrace()
-                null
+                Result.failure(e)
             }
+            val hint = result.getOrNull()
             _uiState.update {
                 when {
                     // The player moved on while waiting: this hint is for an old question.
                     it.index != index -> it.copy(hintLoading = false)
-                    hint == null -> it.copy(hintLoading = false, hintFailed = true)
+                    result.isFailure ->
+                        it.copy(hintLoading = false, error = result.exceptionOrNull()?.toAiError()?.message)
+                    // A null hint gave the answer away twice.
+                    hint == null -> it.copy(hintLoading = false, error = text(R.string.hint_failed))
                     else -> it.copy(hintLoading = false, aiHint = hint, askAiUsed = true)
                 }
             }
@@ -189,7 +216,7 @@ class QuizViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     index = it.index + 1, picked = null, hidden = emptySet(),
-                    aiHint = null, hintFailed = false, hintLoading = false, reported = false
+                    aiHint = null, error = null, hintLoading = false, reported = false
                 )
             }
         } else {

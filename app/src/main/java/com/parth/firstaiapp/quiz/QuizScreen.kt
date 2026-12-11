@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.parth.firstaiapp.ErrorCard
 import com.parth.firstaiapp.R
 
 private val ScreenPadding = 16.dp
@@ -97,7 +98,7 @@ private fun QuizContent(
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (uiState.step) {
             QuizStep.Topic -> TopicScreen(uiState, onTopic, onTypeTopic, onStart, onRetry)
-            QuizStep.Question -> QuestionScreen(uiState, onAnswer, onFiftyFifty, onAskAi, onReport, onNext)
+            QuizStep.Question -> QuestionScreen(uiState, onAnswer, onFiftyFifty, onAskAi, onReport, onNext, onRetry)
             QuizStep.Result -> ResultScreen(uiState, onPlayAgain)
         }
     }
@@ -188,25 +189,8 @@ private fun TopicScreen(
                 textStyle = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.fillMaxWidth()
             )
-            if (uiState.failed && !uiState.loading) {
-                // liveRegion makes TalkBack read the error as soon as it appears.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                ) {
-                    Text(
-                        text = uiState.error?.let { stringResource(R.string.error_message, it) }
-                            ?: stringResource(uiState.errorRes ?: R.string.unknown_error),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f)
-                    )
-                    // Retries the topic that failed, even if the chips changed since.
-                    TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.retry), style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
+            // Retry asks again for the topic that failed, even if the chips changed since.
+            if (!uiState.loading) uiState.error?.let { ErrorCard(message = it, onRetry = onRetry) }
         }
         GoldButton(
             onClick = { onStart(topic) },
@@ -241,7 +225,8 @@ private fun QuestionScreen(
     onFiftyFifty: () -> Unit,
     onAskAi: () -> Unit,
     onReport: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onRetry: () -> Unit
 ) {
     val question = uiState.question ?: return
     val colors = QuizTheme.colors
@@ -300,14 +285,8 @@ private fun QuestionScreen(
             }
         }
 
-        if (uiState.hintFailed) {
-            Text(
-                text = stringResource(R.string.hint_failed),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
-        }
+        // A failed hint. Retry asks the AI again; the lifeline isn't used up until a hint arrives.
+        uiState.error?.let { ErrorCard(message = it, onRetry = onRetry) }
 
         uiState.aiHint?.let { hint ->
             Surface(
@@ -538,7 +517,7 @@ private fun QuizPreview(uiState: QuizUiState, dark: Boolean) {
 @Preview(name = "Topic · light, questions failed", showBackground = true, heightDp = 700)
 @Composable
 private fun TopicLightPreview() = QuizPreview(
-    QuizUiState(selectedTopic = QuizTopic.SPACE, topic = "Space", errorRes = R.string.quiz_failed_checks),
+    QuizUiState(selectedTopic = QuizTopic.SPACE, topic = "Space", error = "Those questions didn't pass our checks. Try again."),
     dark = false
 )
 

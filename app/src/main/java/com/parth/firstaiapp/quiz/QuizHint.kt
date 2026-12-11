@@ -1,9 +1,7 @@
 package com.parth.firstaiapp.quiz
 
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.ai.type.content
+import com.parth.firstaiapp.safeModel
+import com.parth.firstaiapp.withRetry
 
 private val hintMaster = """
     You give hints in a TV-style quiz game.
@@ -12,15 +10,8 @@ private val hintMaster = """
     - Give a clue that helps the player reason towards the right option.
 """.trimIndent()
 
-/**
- * Same Firebase setup as quizModel, but with no JSON schema: a hint is plain text.
- * Created the first time it is used, like quizModel.
- */
-private val hintModel = Firebase.ai(backend = GenerativeBackend.googleAI())
-    .generativeModel(
-        modelName = "gemini-3.5-flash-lite",
-        systemInstruction = content { text(hintMaster) },
-    )
+/** Same setup as quizModel, but with no JSON schema: a hint is plain text. */
+private val hintModel = safeModel(systemInstruction = hintMaster)
 
 /**
  * A one-line hint for [question], or null if the model's reply was empty or gave the answer away
@@ -36,7 +27,7 @@ suspend fun askForHint(question: Question): String? {
     }
     repeat(2) {
         // Keep only the first non-empty line, so the hint is always one line.
-        val hint = hintModel.generateContent(prompt).text
+        val hint = withRetry { hintModel.generateContent(prompt) }.text
             ?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
         // The prompt asks the model not to name the answer; this checks that it listened.
         if (hint != null && !hint.contains(correct.trim(), ignoreCase = true)) return hint

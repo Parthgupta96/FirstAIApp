@@ -65,6 +65,7 @@ fun RoastScreen(
         uiState = uiState,
         onStyle = viewModel::selectStyle,
         onRoast = viewModel::roast,
+        onRetry = viewModel::retry,
         modifier = modifier
     )
 }
@@ -74,6 +75,7 @@ private fun RoastContent(
     uiState: RoastUiState,
     onStyle: (Style) -> Unit,
     onRoast: (String) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Saveable, so pasted code survives rotation and a visit to another screen.
@@ -115,7 +117,7 @@ private fun RoastContent(
             Text(stringResource(R.string.roast_me), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
 
-        RoastResult(uiState)
+        RoastResult(uiState, onRetry)
     }
 }
 
@@ -145,7 +147,7 @@ private val Style.labelRes: Int
     }
 
 @Composable
-private fun RoastResult(uiState: RoastUiState) {
+private fun RoastResult(uiState: RoastUiState, onRetry: () -> Unit) {
     val roast = uiState.roast
     when {
         uiState.isBusy && uiState.reply.isEmpty() -> Text(
@@ -161,14 +163,7 @@ private fun RoastResult(uiState: RoastUiState) {
         roast != null -> ShareableRoastCard(uiState.code, roast)
     }
 
-    if (uiState.failed) {
-        val message = uiState.error ?: uiState.errorRes?.let { stringResource(it) }.orEmpty()
-        Text(
-            text = stringResource(R.string.error_message, message),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
-        )
-    }
+    uiState.error?.let { ErrorCard(message = it, onRetry = onRetry) }
 }
 
 /** The card plus a Share button that turns only the card into a PNG. */
@@ -317,7 +312,7 @@ private const val SAMPLE_CODE = "val name = user!!.profile!!.name!!"
 private fun PreviewHost(uiState: RoastUiState, darkTheme: Boolean = false) {
     FirstAIAppTheme(darkTheme = darkTheme) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            RoastContent(uiState, {}, {})
+            RoastContent(uiState, {}, {}, {})
         }
     }
 }
@@ -344,4 +339,4 @@ private fun PlainReplyPreview() = PreviewHost(
 @Preview(heightDp = 600)
 @Composable
 private fun ErrorDarkPreview() =
-    PreviewHost(RoastUiState(errorRes = R.string.empty_response), darkTheme = true)
+    PreviewHost(RoastUiState(code = SAMPLE_CODE, error = "No internet. Connect and tap Retry."), darkTheme = true)

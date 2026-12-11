@@ -25,10 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import com.google.firebase.Firebase
-import com.google.firebase.appcheck.appCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.initialize
 import com.parth.firstaiapp.interview.InterviewScreen
 import com.parth.firstaiapp.quiz.QuizScreen
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
@@ -36,12 +32,6 @@ import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        Firebase.initialize(context = this)
-        Firebase.appCheck.installAppCheckProviderFactory(
-            DebugAppCheckProviderFactory.getInstance()
-        )
-        
         enableEdgeToEdge()
         setContent {
             FirstAIAppTheme {
