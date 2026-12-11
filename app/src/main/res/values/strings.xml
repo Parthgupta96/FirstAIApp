@@ -77,4 +77,36 @@
     <string name="no_score">No score</string>
     <string name="last_three_turns_said">With only the last 3 turns</string>
     <string name="interview_footer">Interviewed by my own AI app · #31DaysOfAndroidAI</string>
+    <!-- AI Crorepati (Day 6) -->
+    <string name="ai_crorepati">AI Crorepati</string>
+    <string name="open_quiz">Quiz</string>
+    <string name="quiz_subtitle">Pick any topic. The AI writes the questions.</string>
+    <string name="quiz_topic_cricket">Cricket</string>
+    <string name="quiz_topic_bollywood">Bollywood</string>
+    <string name="quiz_topic_space">Space</string>
+    <string name="quiz_topic_indian_history">Indian history</string>
+    <string name="quiz_topic_food">Food</string>
+    <string name="quiz_topic_geography">Geography</string>
+    <string name="quiz_custom_topic">Or type your own</string>
+    <string name="start_game">Start the game</string>
+    <string name="writing_questions">Writing your questions…</string>
+    <string name="question_for">Question %1$d for %2$s</string>
+    <string name="ladder_description">Question %1$d of %2$d</string>
+    <string name="fifty_fifty">50:50</string>
+    <string name="ask_the_ai">Ask the AI</string>
+    <string name="ai_says">The AI says</string>
+    <string name="report_wrong_answer">Report a wrong answer</string>
+    <string name="reported_thanks">Thanks, we\'ll check it</string>
+    <string name="next_question">Next question</string>
+    <string name="see_result">See result</string>
+    <string name="answer_correct">Correct</string>
+    <string name="answer_wrong">Wrong</string>
+    <string name="you_won">You won %1$s</string>
+    <string name="question_you_missed">The question you missed</string>
+    <string name="right_answer">Right answer: %1$s</string>
+    <string name="play_again">Play again</string>
+    <string name="quiz_failed_checks">Those questions didn\'t pass our checks. Try again.</string>
+    <string name="ai_thinking">Thinking…</string>
+    <string name="hint_failed">The AI couldn\'t give a hint this time. Try again.</string>
+    <string name="quiz_share_text">I reached %1$s on my AI Crorepati 💰\nTopic: %2$s\nCan you beat me?\n#31DaysOfAndroidAI</string>
 </resources>

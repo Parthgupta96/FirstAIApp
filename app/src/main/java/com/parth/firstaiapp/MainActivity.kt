@@ -30,6 +30,7 @@ import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.initialize
 import com.parth.firstaiapp.interview.InterviewScreen
+import com.parth.firstaiapp.quiz.QuizScreen
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
 
 class MainActivity : ComponentActivity() {
@@ -55,7 +56,8 @@ private enum class Screen(val titleRes: Int) {
     CHAT(R.string.app_name),
     SAMPLING(R.string.sampling_playground),
     ROAST(R.string.roast_my_code),
-    INTERVIEW(R.string.mock_interviewer)
+    INTERVIEW(R.string.mock_interviewer),
+    QUIZ(R.string.ai_crorepati)
 }
 
 // TopAppBar is still marked experimental in Material 3, so using it needs this opt-in.
@@ -97,6 +99,9 @@ private fun AppContent() {
                         TextButton(onClick = { screen = Screen.INTERVIEW }) {
                             Text(stringResource(R.string.open_interview))
                         }
+                        TextButton(onClick = { screen = Screen.QUIZ }) {
+                            Text(stringResource(R.string.open_quiz))
+                        }
                     }
                 }
             )
@@ -112,6 +117,7 @@ private fun AppContent() {
                 Screen.SAMPLING -> SamplingScreen(screenModifier)
                 Screen.ROAST -> RoastScreen(screenModifier)
                 Screen.INTERVIEW -> InterviewScreen(screenModifier)
+                Screen.QUIZ -> QuizScreen(screenModifier)
             }
         }
     }
