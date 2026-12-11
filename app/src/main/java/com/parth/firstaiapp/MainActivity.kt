@@ -29,6 +29,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.initialize
+import com.parth.firstaiapp.interview.InterviewScreen
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
 
 class MainActivity : ComponentActivity() {
@@ -53,14 +54,15 @@ class MainActivity : ComponentActivity() {
 private enum class Screen(val titleRes: Int) {
     CHAT(R.string.app_name),
     SAMPLING(R.string.sampling_playground),
-    ROAST(R.string.roast_my_code)
+    ROAST(R.string.roast_my_code),
+    INTERVIEW(R.string.mock_interviewer)
 }
 
 // TopAppBar is still marked experimental in Material 3, so using it needs this opt-in.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppContent() {
-    // ponytail: an enum is enough for three screens with no arguments; use Navigation 3 when
+    // ponytail: an enum is enough for a few screens with no arguments; use Navigation 3 when
     // screens need a back stack or arguments.
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     // Remembers each screen's rememberSaveable values while another one is showing.
@@ -92,6 +94,9 @@ private fun AppContent() {
                         TextButton(onClick = { screen = Screen.ROAST }) {
                             Text(stringResource(R.string.open_roast))
                         }
+                        TextButton(onClick = { screen = Screen.INTERVIEW }) {
+                            Text(stringResource(R.string.open_interview))
+                        }
                     }
                 }
             )
@@ -106,6 +111,7 @@ private fun AppContent() {
                 Screen.CHAT -> ChatScreen(screenModifier)
                 Screen.SAMPLING -> SamplingScreen(screenModifier)
                 Screen.ROAST -> RoastScreen(screenModifier)
+                Screen.INTERVIEW -> InterviewScreen(screenModifier)
             }
         }
     }

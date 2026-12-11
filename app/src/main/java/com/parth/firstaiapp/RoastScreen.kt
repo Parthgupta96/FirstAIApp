@@ -1,9 +1,5 @@
 package com.parth.firstaiapp
 
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -41,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -55,14 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.parth.firstaiapp.ui.theme.FirstAIAppTheme
-import java.io.File
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Stateful entry point: the only composable here that knows about the ViewModel. */
 @Composable
@@ -204,7 +194,7 @@ private fun ShareableRoastCard(code: String, roast: Roast) {
             onClick = {
                 scope.launch {
                     shareError = try {
-                        shareCard(context, cardLayer)
+                        shareImage(context, cardLayer, fileName = "roast.png")
                         null
                     } catch (e: Exception) {
                         e.localizedMessage ?: e.toString()
@@ -224,29 +214,6 @@ private fun ShareableRoastCard(code: String, roast: Roast) {
             )
         }
     }
-}
-
-/** Saves the card as a PNG in the cache folder and opens the share sheet. */
-private suspend fun shareCard(context: Context, layer: GraphicsLayer) {
-    val bitmap = layer.toImageBitmap().asAndroidBitmap()
-    // Disk work goes to the IO thread pool so the UI doesn't stutter.
-    val file = withContext(Dispatchers.IO) {
-        // Must match the folder in res/xml/file_paths.xml. Same name each time: the old one is replaced.
-        val dir = File(context.cacheDir, "images").apply { mkdirs() }
-        File(dir, "roast.png").also { file ->
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-    // Other apps can't read our private files. FileProvider gives them a content:// link instead,
-    // which only works for the apps we grant it to.
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        clipData = ClipData.newRawUri(null, uri) // Lets the share sheet show a preview of the image.
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(send, context.getString(R.string.share)))
 }
 
 // The card is always dark, whatever the app theme, so the shared image looks the same everywhere.
