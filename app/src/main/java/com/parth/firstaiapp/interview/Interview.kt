@@ -1,12 +1,11 @@
 package com.parth.firstaiapp.interview
 
-import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerateContentResponse
-import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
+import com.parth.firstaiapp.safeModel
+import com.parth.firstaiapp.withRetry
 
 fun interviewer(topic: String, level: String) = """
     You are a senior Android interviewer: calm, fair, hard to fool.
@@ -25,11 +24,7 @@ fun interviewer(topic: String, level: String) = """
 """.trimIndent()
 
 fun modelFor(topic: String, level: String): GenerativeModel =
-    Firebase.ai(backend = GenerativeBackend.googleAI())
-        .generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            systemInstruction = content { text(interviewer(topic, level)) },
-        )
+    safeModel(systemInstruction = interviewer(topic, level))
 
 enum class Memory { FULL, LAST_3 }
 
@@ -41,7 +36,8 @@ class Interview(private val model: GenerativeModel) {
             Memory.FULL -> history.toList()
             Memory.LAST_3 -> history.takeLast(6) // 3 messages + 3 replies
         }
-        return model.startChat(visible).sendMessage(message)
+        // A fresh chat on each try, so a failed attempt leaves nothing behind.
+        return withRetry { model.startChat(visible).sendMessage(message) }
     }
 
     fun remember(message: String, reply: GenerateContentResponse) {

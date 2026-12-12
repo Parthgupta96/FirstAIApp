@@ -1,11 +1,8 @@
 package com.parth.firstaiapp
 
-import androidx.annotation.StringRes
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -49,34 +46,37 @@ sealed class ChatUiState {
         override val tokenCount: Int?
     ) : Exchange()
 
-    /** [partialResponse] keeps any text that arrived before the failure. */
+    /** [message] is shown in a card with Retry. [partialResponse] keeps any text that arrived first. */
     data class Error(
         override val prompt: String,
+        val message: String,
         override val tokenCount: Int? = null,
-        val partialResponse: String = "",
-        val message: String? = null,
-        @param:StringRes val messageResId: Int? = null
+        val partialResponse: String = ""
     ) : Exchange()
 
     val isBusy: Boolean
         get() = this is Loading || (this is Reply && total == null)
 }
 
-class ChatViewModel : ViewModel() {
+/** An AndroidViewModel gets the Application, which it needs to check the network and read strings. */
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow<ChatUiState>(ChatUiState.Initial)
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
-    // Initialize the Gemini model using Firebase AI
-    // We explicitly use GenerativeBackend.googleAI() as requested.
-    private val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-        modelName = "gemini-3.5-flash-lite"
-    )
+    // The plain chat needs no system instruction or config.
+    private val model = safeModel()
 
     private var replyJob: Job? = null
     private var startedAt: TimeMark? = null
 
     fun sendMessage(prompt: String) {
         if (prompt.isBlank() || _uiState.value.isBusy) return
+
+        // Offline: show the message at once, without calling the model.
+        if (!getApplication<Application>().isOnline()) {
+            _uiState.value = ChatUiState.Error(prompt, offlineMessage)
+            return
+        }
 
         _uiState.value = ChatUiState.Loading(prompt)
         // A monotonic clock only moves forward, so changing the phone's clock can't skew timings.
@@ -92,9 +92,9 @@ class ChatViewModel : ViewModel() {
 
                     // The stream is a cold Flow: the request starts at collect(), which then runs
                     // this block once per chunk. A chunk can hold several tokens, or no text.
-                    model.generateContentStream(prompt).collect { chunk ->
-                        val text = chunk.text
-                        if (!text.isNullOrEmpty()) appendChunk(text, start.elapsedNow())
+                    // Retried only until the first text arrives; see collectWithRetry.
+                    collectWithRetry({ model.generateContentStream(prompt) }) { text ->
+                        appendChunk(text, start.elapsedNow())
                     }
                     finishReply(start.elapsedNow())
                 }
@@ -102,7 +102,7 @@ class ChatViewModel : ViewModel() {
                 // After stop(), leave quietly instead of showing the cancellation as an error.
                 ensureActive()
                 e.printStackTrace()
-                showError(e.localizedMessage)
+                showError(e.toAiError().message)
             }
         }
     }
@@ -144,22 +144,27 @@ class ChatViewModel : ViewModel() {
             is ChatUiState.Reply -> state.copy(total = elapsed)
             // The stream ended without any text.
             is ChatUiState.Loading -> ChatUiState.Error(
-                state.prompt, state.tokenCount, messageResId = R.string.empty_response
+                state.prompt, getApplication<Application>().getString(R.string.empty_response), state.tokenCount
             )
             else -> state
         }
     }
 
-    private fun showError(message: String?) = _uiState.update { state ->
+    /** Sends the prompt of the failed request again. */
+    fun retry() {
+        val state = _uiState.value as? ChatUiState.Error ?: return
+        sendMessage(state.prompt)
+    }
+
+    private fun showError(message: String) = _uiState.update { state ->
         when (state) {
             // The reply itself finished; only the token count failed. Keep the reply.
             is ChatUiState.Reply if state.total != null -> state
             is ChatUiState.Exchange -> ChatUiState.Error(
                 prompt = state.prompt,
-                tokenCount = state.tokenCount,
-                partialResponse = (state as? ChatUiState.Reply)?.response.orEmpty(),
                 message = message,
-                messageResId = R.string.unknown_error
+                tokenCount = state.tokenCount,
+                partialResponse = (state as? ChatUiState.Reply)?.response.orEmpty()
             )
             else -> state
         }

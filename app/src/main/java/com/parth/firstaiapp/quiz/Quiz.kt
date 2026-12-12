@@ -1,12 +1,10 @@
 package com.parth.firstaiapp.quiz
 
 import com.google.android.gms.common.util.CollectionUtils.mapOf
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.Schema
-import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.parth.firstaiapp.safeModel
+import com.parth.firstaiapp.withRetry
 import org.json.JSONObject
 import kotlin.collections.mapOf
 
@@ -36,15 +34,13 @@ val quizMaster = """
     - If the topic is unsafe or makes no sense, use "General knowledge".
 """.trimIndent()
 
-val quizModel = Firebase.ai(backend = GenerativeBackend.googleAI())
-    .generativeModel(
-        modelName = "gemini-3.5-flash-lite",
-        systemInstruction = content { text(quizMaster) },
-        generationConfig = generationConfig {
-            responseMimeType = "application/json"
-            responseSchema = quizSchema
-        },
-    )
+val quizModel = safeModel(
+    systemInstruction = quizMaster,
+    generationConfig = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = quizSchema
+    },
+)
 
 data class Question(
     val question: String,
@@ -82,7 +78,8 @@ fun Question.shuffled(): Question {
 
 suspend fun newGame(topic: String): List<Question>? {
     repeat(2) {
-        val json = quizModel.generateContent("Topic: $topic").text.orEmpty()
+        // withRetry repeats only network, busy and quota errors; a bad answer is handled below.
+        val json = withRetry { quizModel.generateContent("Topic: $topic") }.text.orEmpty()
         val all = runCatching { parseQuiz(json) }.getOrDefault(emptyList())
         val good = all.filter { it.isValid() }
         println("Valid: ${good.size} of ${all.size}")

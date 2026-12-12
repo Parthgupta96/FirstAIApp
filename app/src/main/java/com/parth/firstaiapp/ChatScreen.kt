@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -78,6 +79,7 @@ fun ChatScreen(
         uiState = uiState,
         onSend = viewModel::sendMessage,
         onStop = viewModel::stop,
+        onRetry = viewModel::retry,
         modifier = modifier
     )
 }
@@ -88,6 +90,7 @@ private fun ChatContent(
     uiState: ChatUiState,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Saveable, so a half-typed prompt survives a visit to the playground.
@@ -111,7 +114,7 @@ private fun ChatContent(
 
                 is ChatUiState.Exchange -> {
                     PromptCard(uiState.prompt, uiState.tokenCount)
-                    LabelledCard(stringResource(R.string.reply_label)) { ReplyContent(uiState) }
+                    LabelledCard(stringResource(R.string.reply_label)) { ReplyContent(uiState, onRetry) }
                 }
             }
         }
@@ -144,7 +147,7 @@ private fun PromptCard(prompt: String, tokenCount: Int? = null) {
 
 /** What goes inside the REPLY card for each state. */
 @Composable
-private fun ReplyContent(state: ChatUiState.Exchange) {
+private fun ReplyContent(state: ChatUiState.Exchange, onRetry: () -> Unit) {
     when (state) {
         is ChatUiState.Loading -> ThinkingIndicator()
 
@@ -167,21 +170,15 @@ private fun ReplyContent(state: ChatUiState.Exchange) {
                 Text(
                     text = if (state.stopped) "$stats · ${stringResource(R.string.stopped)}" else stats,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TestTags.CHAT_REPLY_DONE)
                 )
             }
         }
 
         is ChatUiState.Error -> {
             if (state.partialResponse.isNotEmpty()) MarkdownReply(state.partialResponse)
-            val message = state.message
-                ?: state.messageResId?.let { stringResource(it) }
-                ?: stringResource(R.string.unknown_error)
-            Text(
-                text = stringResource(R.string.error_message, message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
-            )
+            ErrorCard(message = state.message, onRetry = onRetry)
         }
     }
 }
@@ -381,7 +378,7 @@ private fun InputBar(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag(TestTags.CHAT_INPUT),
             placeholder = { Text(stringResource(R.string.ask_gemini_placeholder)) },
             maxLines = 3,
             shape = RoundedCornerShape(4.dp),
@@ -406,7 +403,7 @@ private fun InputBar(
         FilledIconButton(
             onClick = onSend,
             enabled = sendEnabled,
-            modifier = Modifier.size(56.dp), // Same height as a one-line text field.
+            modifier = Modifier.size(56.dp).testTag(TestTags.CHAT_SEND), // Same height as a one-line text field.
             shape = RoundedCornerShape(4.dp)
         ) {
             Icon(
@@ -424,7 +421,7 @@ private const val SAMPLE_PROMPT = "Explain what a token is in an LLM."
 private fun PreviewHost(uiState: ChatUiState, darkTheme: Boolean = false) {
     FirstAIAppTheme(darkTheme = darkTheme) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            ChatContent(uiState = uiState, onSend = {}, onStop = {})
+            ChatContent(uiState = uiState, onSend = {}, onStop = {}, onRetry = {})
         }
     }
 }
@@ -462,7 +459,7 @@ private fun StreamingPreview() = PreviewHost(sampleSuccess.copy(total = null))
 @Preview(heightDp = 500)
 @Composable
 private fun ErrorPreview() =
-    PreviewHost(ChatUiState.Error(SAMPLE_PROMPT, messageResId = R.string.empty_response))
+    PreviewHost(ChatUiState.Error(SAMPLE_PROMPT, "No internet. Connect and tap Retry."))
 
 @Preview(heightDp = 500)
 @Composable
@@ -480,6 +477,6 @@ private fun SuccessDarkPreview() = PreviewHost(sampleSuccess, darkTheme = true)
 @Preview(heightDp = 500)
 @Composable
 private fun ErrorDarkPreview() = PreviewHost(
-    ChatUiState.Error(SAMPLE_PROMPT, messageResId = R.string.empty_response),
+    ChatUiState.Error(SAMPLE_PROMPT, "No internet. Connect and tap Retry."),
     darkTheme = true
 )

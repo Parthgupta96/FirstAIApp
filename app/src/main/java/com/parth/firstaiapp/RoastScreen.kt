@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +66,7 @@ fun RoastScreen(
         uiState = uiState,
         onStyle = viewModel::selectStyle,
         onRoast = viewModel::roast,
+        onRetry = viewModel::retry,
         modifier = modifier
     )
 }
@@ -74,6 +76,7 @@ private fun RoastContent(
     uiState: RoastUiState,
     onStyle: (Style) -> Unit,
     onRoast: (String) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Saveable, so pasted code survives rotation and a visit to another screen.
@@ -89,7 +92,7 @@ private fun RoastContent(
         OutlinedTextField(
             value = code,
             onValueChange = { code = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.ROAST_INPUT),
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             placeholder = { Text(stringResource(R.string.paste_code_placeholder)) },
             minLines = 6,
@@ -109,13 +112,14 @@ private fun RoastContent(
             enabled = code.isNotBlank() && !uiState.isBusy,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(56.dp)
+                .testTag(TestTags.ROAST_BUTTON),
             shape = RoundedCornerShape(4.dp)
         ) {
             Text(stringResource(R.string.roast_me), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
 
-        RoastResult(uiState)
+        RoastResult(uiState, onRetry)
     }
 }
 
@@ -145,7 +149,7 @@ private val Style.labelRes: Int
     }
 
 @Composable
-private fun RoastResult(uiState: RoastUiState) {
+private fun RoastResult(uiState: RoastUiState, onRetry: () -> Unit) {
     val roast = uiState.roast
     when {
         uiState.isBusy && uiState.reply.isEmpty() -> Text(
@@ -161,14 +165,7 @@ private fun RoastResult(uiState: RoastUiState) {
         roast != null -> ShareableRoastCard(uiState.code, roast)
     }
 
-    if (uiState.failed) {
-        val message = uiState.error ?: uiState.errorRes?.let { stringResource(it) }.orEmpty()
-        Text(
-            text = stringResource(R.string.error_message, message),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
-        )
-    }
+    uiState.error?.let { ErrorCard(message = it, onRetry = onRetry) }
 }
 
 /** The card plus a Share button that turns only the card into a PNG. */
@@ -201,7 +198,7 @@ private fun ShareableRoastCard(code: String, roast: Roast) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(TestTags.ROAST_SHARE),
             shape = RoundedCornerShape(4.dp)
         ) {
             Text(stringResource(R.string.share))
@@ -317,7 +314,7 @@ private const val SAMPLE_CODE = "val name = user!!.profile!!.name!!"
 private fun PreviewHost(uiState: RoastUiState, darkTheme: Boolean = false) {
     FirstAIAppTheme(darkTheme = darkTheme) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            RoastContent(uiState, {}, {})
+            RoastContent(uiState, {}, {}, {})
         }
     }
 }
@@ -344,4 +341,4 @@ private fun PlainReplyPreview() = PreviewHost(
 @Preview(heightDp = 600)
 @Composable
 private fun ErrorDarkPreview() =
-    PreviewHost(RoastUiState(errorRes = R.string.empty_response), darkTheme = true)
+    PreviewHost(RoastUiState(code = SAMPLE_CODE, error = "No internet. Connect and tap Retry."), darkTheme = true)
